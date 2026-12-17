@@ -23,12 +23,24 @@ jobs:
         with:
           gradle-version: '8.9'
 
+      - name: Locate Android Gradle project
+        shell: bash
+        run: |
+          SETTINGS_FILE="$(find . -type f -name settings.gradle -not -path '*/.gradle/*' -print -quit)"
+          if [ -z "$SETTINGS_FILE" ]; then
+            echo "ERRO: settings.gradle não encontrado no repositório. Verifique se o ZIP foi extraído corretamente."
+            exit 1
+          fi
+          PROJECT_DIR="$(dirname "$SETTINGS_FILE")"
+          echo "Projeto Gradle encontrado em: $PROJECT_DIR"
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+
       - name: Build Debug APK
-        run: gradle --no-daemon assembleDebug
+        run: gradle -p "$PROJECT_DIR" --no-daemon assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: SyncParty-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
