@@ -9,7 +9,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
+      - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Set up Java 17
@@ -23,14 +23,43 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Locate Android Gradle project
+      - name: Locate or extract Android project
         shell: bash
         run: |
-          SETTINGS_FILE="$(find . -type f -name settings.gradle -not -path '*/.gradle/*' -print -quit)"
+          set -euo pipefail
+
+          SETTINGS_FILE="$(find . -type f -name settings.gradle -not -path '*/.gradle/*' -not -path '*/build/*' -print -quit || true)"
+
           if [ -z "$SETTINGS_FILE" ]; then
-            echo "ERRO: settings.gradle não encontrado no repositório. Verifique se o ZIP foi extraído corretamente."
+            echo "settings.gradle não está extraído. Vou procurar um ZIP do projeto..."
+            ZIP_FOUND=""
+
+            while IFS= read -r -d '' ZIP_FILE; do
+              if unzip -Z1 "$ZIP_FILE" 2>/dev/null | grep -Eq '(^|/)settings.gradle$'; then
+                ZIP_FOUND="$ZIP_FILE"
+                break
+              fi
+            done < <(find . -type f -iname '*.zip' -not -path '*/.git/*' -print0)
+
+            if [ -z "$ZIP_FOUND" ]; then
+              echo "ERRO: Não encontrei settings.gradle nem um ZIP que contenha esse ficheiro."
+              echo "Envie o ZIP do SyncParty para o repositório ou extraia o seu conteúdo para a raiz."
+              echo "Ficheiros na raiz do repositório:"
+              ls -la
+              exit 1
+            fi
+
+            echo "ZIP encontrado: $ZIP_FOUND"
+            mkdir -p .syncparty-extracted
+            unzip -oq "$ZIP_FOUND" -d .syncparty-extracted
+            SETTINGS_FILE="$(find .syncparty-extracted -type f -name settings.gradle -not -path '*/.gradle/*' -print -quit || true)"
+          fi
+
+          if [ -z "$SETTINGS_FILE" ]; then
+            echo "ERRO: O ZIP foi extraído, mas settings.gradle não foi localizado."
             exit 1
           fi
+
           PROJECT_DIR="$(dirname "$SETTINGS_FILE")"
           echo "Projeto Gradle encontrado em: $PROJECT_DIR"
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
